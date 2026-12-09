@@ -1,39 +1,48 @@
 <img width="846" height="547" alt="image" src="https://github.com/user-attachments/assets/2ecdc72c-b33d-4672-8a6a-b8085c02a324" />
-import matplotlib.pyplot as plt
 
-plt.figure(figsize=(10, 6))
-for name, hist in histories.items():
-    steps = [h[0] for h in hist]
-    val_losses = [h[2] for h in hist]
-    plt.plot(steps, val_losses, marker='o', label=f'{name} (Val Loss)')
+## Experimental Results
 
-plt.xlabel('Training Steps')
-plt.ylabel('Validation Loss')
-plt.title('Validation Loss Curves of Baseline vs. Looped Models')
-plt.legend()
-plt.grid(True)
-plt.show()
+### Validation Loss: Baseline vs. Looped Transformers
 
-import matplotlib.pyplot as plt
+The experiment evaluates the learning dynamics and generalization capabilities of four Transformer architectures over 3,000 training steps:
 
-plt.figure(figsize=(10, 6))
+- **Baseline-small:** A conventional Transformer with fewer layers.
+- **Baseline-deep:** A conventional Transformer with increased architectural depth.
+- **Looped:** A recurrent-depth Transformer with shared weights and a fixed loop count (K = 4).
+- **Looped-random-K:** A recurrent-depth Transformer trained with a variable loop count (K = 2–6).
 
-# Plot scaling lines for Looped models
-plt.plot(scale_Ks, [scaling_results_looped[k] for k in scale_Ks], marker='o', linewidth=2, label='Looped (trained K=4)')
-plt.plot(scale_Ks, [scaling_results_looped_rk[k] for k in scale_Ks], marker='s', linewidth=2, label='Looped-random-K (trained K~2-6)')
+### Performance Comparison
 
-# Retrieve final validation losses for the baseline models
-baseline_small_val = df_summary.loc[df_summary['Model'] == 'Baseline-small', 'Final Val Loss'].values[0]
-baseline_deep_val = df_summary.loc[df_summary['Model'] == 'Baseline-deep', 'Final Val Loss'].values[0]
+| Model | Final Validation Loss ↓ | Rank |
+|---|---:|---:|
+| Baseline-small | **1.90** | 1 |
+| Baseline-deep | 2.65 | 2 |
+| Looped (Fixed K) | 2.68 | 3 |
+| Looped (Random K) | 2.72 | 4 |
 
-# Add horizontal lines for comparison
-plt.axhline(y=baseline_small_val, color='r', linestyle='--', linewidth=1.5, label=f'Baseline-small (Val Loss: {baseline_small_val:.4f})')
-plt.axhline(y=baseline_deep_val, color='g', linestyle='--', linewidth=1.5, label=f'Baseline-deep (Val Loss: {baseline_deep_val:.4f})')
+*Values are approximate estimates from the validation loss curves.*
 
-plt.xlabel('Inference Loop Count (K)')
-plt.ylabel('Validation Loss')
-plt.title('Test-time Loop Scaling: Looped vs. Looped-random-K')
-plt.xticks(scale_Ks)
-plt.legend()
-plt.grid(True, which='both', linestyle=':', alpha=0.5)
-plt.show()
+### Key Observations
+
+- **Initial convergence:** All four architectures demonstrate rapid learning within the first 250 training steps, reducing validation loss from approximately 4.3 to 2.5.
+- **Baseline superiority:** The smaller baseline achieves approximately 29% lower validation loss than the fixed-K looped architecture.
+- **Performance saturation:** Both looped architectures and the deeper baseline plateau between 2.65 and 2.72.
+- **Recurrent-depth limitations:** Increasing effective computational depth through weight sharing does not necessarily improve generalization under the current experimental configuration.
+- **Variable-loop training:** Randomizing the loop count does not yield improved validation performance over fixed-loop training in this experiment.
+
+### Potential Explanations
+
+The observed performance gap may be attributed to:
+
+- Optimization challenges introduced by recurrent weight sharing.
+- Gradient instability across repeated computational blocks.
+- Learning rate sensitivity in recurrent-depth architectures.
+- Insufficient training duration.
+- Limited representational flexibility across shared layers.
+
+These remain hypotheses requiring further experimental validation.
+
+### Future Work
+
+- Extend training to 10K–50K steps.
+- Investigate loop-specific
