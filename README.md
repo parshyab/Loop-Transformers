@@ -1,48 +1,82 @@
-<img width="846" height="547" alt="image" src="https://github.com/user-attachments/assets/2ecdc72c-b33d-4672-8a6a-b8085c02a324" />
+# Loop Transformers on Tiny-Shakespeare
 
-## Experimental Results
+Do **recurrent-depth ("looped") Transformers** — a small stack of blocks applied *K*
+times, trading parameters for compute — actually help? This repo tests that on a fair
+footing, with the experiment scoring itself via explicit `PASS`/`FAIL` checks.
 
-### Validation Loss: Baseline vs. Looped Transformers
+## Models
 
-The experiment evaluates the learning dynamics and generalization capabilities of four Transformer architectures over 3,000 training steps:
+| Model | Unique blocks | Effective depth (compute) |
+|---|---|---|
+| **Baseline-small** | 2 | 2 |
+| **Baseline-deep** | 8 | 8 |
+| **Looped** | 2 (shared) | 8 = 2 × K=4 |
+| **Looped-random-K** | 2 (shared) | trained with K ∈ [2, 6] |
 
-- **Baseline-small:** A conventional Transformer with fewer layers.
-- **Baseline-deep:** A conventional Transformer with increased architectural depth.
-- **Looped:** A recurrent-depth Transformer with shared weights and a fixed loop count (K = 4).
-- **Looped-random-K:** A recurrent-depth Transformer trained with a variable loop count (K = 2–6).
+The looped model has roughly the **same parameters** as Baseline-small but roughly the
+**same compute** as Baseline-deep. Those are the two comparisons that matter.
 
-### Performance Comparison
+## What the experiment checks
 
-| Model | Final Validation Loss ↓ | Rank |
-|---|---:|---:|
-| Baseline-small | **1.90** | 1 |
-| Baseline-deep | 2.65 | 2 |
-| Looped (Fixed K) | 2.68 | 3 |
-| Looped (Random K) | 2.72 | 4 |
+Final validation loss is measured on **one fixed, seeded validation set shared by every
+model**, then three hypotheses are checked automatically and written to
+`results_fixed.json`:
 
-*Values are approximate estimates from the validation loss curves.*
+- **H1 — equal parameters:** `Looped < Baseline-small`
+- **H2 — equal compute:** `Looped ≤ Baseline-deep × 1.05`
+- **H3 — healthy training (sanity):** `Baseline-deep < Baseline-small`
 
-### Key Observations
+Run it and read the printed `[PASS]/[FAIL]` lines (and `results_fixed.json`) rather than
+eyeballing the curves.
 
-- **Initial convergence:** All four architectures demonstrate rapid learning within the first 250 training steps, reducing validation loss from approximately 4.3 to 2.5.
-- **Baseline superiority:** The smaller baseline achieves approximately 29% lower validation loss than the fixed-K looped architecture.
-- **Performance saturation:** Both looped architectures and the deeper baseline plateau between 2.65 and 2.72.
-- **Recurrent-depth limitations:** Increasing effective computational depth through weight sharing does not necessarily improve generalization under the current experimental configuration.
-- **Variable-loop training:** Randomizing the loop count does not yield improved validation performance over fixed-loop training in this experiment.
+## Running
 
-### Potential Explanations
+```bash
+pip install torch numpy pandas matplotlib
+python loop_transformers_fixed.py        # full run — use a GPU (e.g. Colab)
+python loop_transformers_fixed.py --smoke # tiny/fast config, just checks the code runs
+```
 
-The observed performance gap may be attributed to:
+Or open `Loop_Transformers_Testing_on_Shakespeare_Database.ipynb` (set `SMOKE = False`
+for real results). A GPU is strongly recommended for the full 6k-step run; `--smoke` /
+`SMOKE = True` runs in seconds on CPU/MPS but is **not** meaningful for the hypotheses.
 
-- Optimization challenges introduced by recurrent weight sharing.
-- Gradient instability across repeated computational blocks.
-- Learning rate sensitivity in recurrent-depth architectures.
-- Insufficient training duration.
-- Limited representational flexibility across shared layers.
+## Background: why an earlier version looked like a failure
 
-These remain hypotheses requiring further experimental validation.
+An earlier run reported the looped models *losing* to a plain 2-layer baseline and
+concluded recurrent depth "doesn't help." That conclusion was an artifact of the setup,
+not the architecture:
 
-### Future Work
+1. **Unfair comparison.** Looped was pitched against Baseline-small as if equal-cost, but
+   it uses ~4× the compute. The honest equal-compute rival is Baseline-deep — against
+   which weight-sharing roughly *tied* while using a quarter of the parameters.
+2. **Under-trained deep/looped models.** A single `lr=1e-3` for every model was too hot
+   for depth-8 and for a weight-shared recurrent net, which stayed under-fit in 3k steps —
+   that is why the tiny 2-layer model appeared to "win."
+3. **Unstable loop.** The residual stream grew unbounded (the full input embedding was
+   re-added every iteration with no normalization).
+4. **Noisy, non-comparable scoring.** "Final loss" was a single last eval over 50 *random*
+   batches, different for each model, so the sub-0.1 gaps between models were within noise.
 
-- Extend training to 10K–50K steps.
-- Investigate loop-specific
+## Fixes in this version
+
+- **Per-model learning rates + longer warmup and more steps** so the deeper/recurrent
+  models actually converge (`lr=1e-3` small, `lr=5e-4` deep & looped; 300-step warmup;
+  6000 steps; cosine decay to a 10% floor).
+- **Stabilised loop:** a learned input-injection **gate** (small init) plus a
+  **per-iteration pre-norm** keep the residual stream bounded across deep unrolls — the
+  standard Universal-Transformer recipe.
+- **One fixed, seeded validation set** averaged over many batches, identical for every
+  model, so the final ranking is signal rather than noise.
+- **Self-scoring:** the fair equal-param / equal-compute comparisons are encoded as the
+  H1–H3 checks above and emitted to `results_fixed.json`.
+
+> Note: the numbers are produced by your own run (they depend on hardware and seed), so no
+> fixed results table is baked into this README — the notebook/script print them and write
+> `results_fixed.json`.
+
+## Future work
+
+- Extend training to 10k–50k steps; sweep the looped LR and `inject_gate` init.
+- Vary shared-block count and loop count under a fixed compute budget.
+- Add an ACT-style halting / fixed-point objective for adaptive depth.

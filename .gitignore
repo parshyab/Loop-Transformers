@@ -1,0 +1,10 @@
+# Downloaded dataset
+tinyshakespeare.txt
+
+# Generated at runtime
+results_fixed.json
+results.json
+experiment_plots.png
+__pycache__/
+*.pyc
+*.pt
